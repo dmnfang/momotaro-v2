@@ -1,48 +1,85 @@
 .home-screen {
-  position: relative;
   width: 100%; height: 100%;
   display: flex; flex-direction: column;
-  align-items: center; justify-content: center;
   background: var(--surface-base);
-  padding: 20px; gap: 0;
+  padding: 20px; gap: 20px;
 }
 
-.home-logo {
-  position: absolute;
-  top: 20px; left: 20px;
+.home-topbar {
+  display: flex; align-items: center;
+  justify-content: space-between;
+  height: 40px; flex-shrink: 0;
+}
+
+/* Two halves below the header: title art left, grade panel right */
+.home-body {
+  flex: 1; min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
 }
 
 .home-title {
-  display: flex; justify-content: center;
-  width: 100%;
-  margin: 0 0 40px;
+  margin: 0;
+  min-width: 0; min-height: 0;
+  display: flex; align-items: center; justify-content: center;
 }
 
 .home-title-img {
-  width: auto;
-  max-width: min(100%, 640px);
-  max-height: 40vh;
+  width: 100%; height: 100%;
+  object-fit: contain;
 }
 
-/* Same panel as cardbox's modes panel */
+/* Panel: same card treatment as the other screens, buttons fill it edge to edge */
 .home-grade-grid {
+  min-width: 0; min-height: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  width: 100%; max-width: 640px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 16px;
   background: var(--surface-card);
   border: 2px solid var(--stroke-default);
   border-radius: var(--r-lg);
   padding: 20px;
 }
 
-/* Buttons are cardbox's .mode-btn; only the colour is ours */
-.mode-btn.grade-3 { background: var(--grade-3); }
-.mode-btn.grade-4 { background: var(--grade-4); }
-.mode-btn.grade-5 { background: var(--grade-5); }
-.mode-btn.grade-6 { background: var(--grade-6); }
+.grade-btn {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 0;
+  min-width: 0; min-height: 0;
+  border-radius: var(--r-lg);
+  color: var(--text-primary);
+}
+.grade-btn.grade-3 { background: var(--grade-3); }
+.grade-btn.grade-4 { background: var(--grade-4); }
+.grade-btn.grade-5 { background: var(--grade-5); }
+.grade-btn.grade-6 { background: var(--grade-6); }
 
-.home-actions {
-  position: absolute;
-  top: 20px; right: 20px;
+.grade-btn-label {
+  font-family: var(--font-ui);
+  font-size: clamp(16px, 3vh, 28px);
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The numeral is the icon: chunky white Fredoka with a dark outline */
+.grade-btn-num {
+  font-family: var(--font-display);
+  font-size: clamp(72px, min(24vh, 16vw), 260px);
+  line-height: 1;
+  font-weight: 700;
+  color: var(--surface-card);
+  -webkit-text-stroke: clamp(5px, 1vh, 10px) var(--text-primary);
+  paint-order: stroke fill;
+}
+
+/* Portrait screens: stack the halves */
+@media (orientation: portrait) {
+  .home-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
 }
