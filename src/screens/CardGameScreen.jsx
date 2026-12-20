@@ -1,10 +1,21 @@
 import { useState, useEffect, useRef } from 'react'
 import { sound } from '../lib/sound'
+import {
+  ONI_VALUE, GIANT_ONI_VALUE, GOLD_VALUE, GOLD_TILE_COUNT, GIANT_ONI_COUNT,
+  SAFE_FLIPS, teamNeedsHelp,
+} from '../lib/rules'
 import './CardGameScreen.css'
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
 const BASE = import.meta.env.BASE_URL
-const POINT_TILE_COUNT = 8
+const NORMAL_POINT_TILE_COUNT = 8
+
+// Use a fallback picture until the new Bonus artwork is added to public/assets
+const swapOnError = (fallbackSrc) => (e) => {
+  if (e.target.dataset.fallback) { e.target.style.display = 'none'; return }
+  e.target.dataset.fallback = '1'
+  e.target.src = fallbackSrc
+}
 
 const CONFETTI_COLORS = [
   'var(--sun-500)', 'var(--sky-500)', 'var(--coral-500)', 'var(--leaf-500)',
@@ -33,15 +44,19 @@ function shuffle(arr) {
   return a
 }
 
-function generateTiles(teams, activeTeamIndex) {
+function generateTiles(teams, activeTeamIndex, bonus) {
+  if (bonus) {
+    // Bonus board: 7 golden Momotaros + 2 giant Onis, all shuffled
+    const gold = Array.from({ length: GOLD_TILE_COUNT }, () => ({ type: 'points', value: GOLD_VALUE, gold: true }))
+    const onis = Array.from({ length: GIANT_ONI_COUNT }, () => ({ type: 'oni', value: GIANT_ONI_VALUE, giant: true }))
+    return shuffle([...gold, ...onis])
+  }
   const pointValues = [5, 5, 4, 3, 3, 2, 2, 1]
   const pointTiles = pointValues.map(value => ({ type: 'points', value }))
-  const oni = { type: 'oni', value: -10 }
-  const leaderScore = Math.max(...teams.map(t => t.score))
-  const myScore = teams[activeTeamIndex].score
-  const needsHelp = leaderScore > 0 && myScore < leaderScore * 0.6
+  const oni = { type: 'oni', value: ONI_VALUE }
   const shuffledPoints = shuffle(pointTiles)
-  if (needsHelp) return [...shuffledPoints, oni]
+  // Trailing team: the Oni goes last (harder to find)
+  if (teamNeedsHelp(teams, activeTeamIndex)) return [...shuffledPoints, oni]
   const oniPos = 2 + Math.floor(Math.random() * 7)
   const result = [...shuffledPoints]
   result.splice(oniPos, 0, oni)
@@ -49,6 +64,8 @@ function generateTiles(teams, activeTeamIndex) {
 }
 
 function CardGameScreen({ game, updateGame, goTo }) {
+  const [bonusMode] = useState(!!game.bonus)
+  const pointTileCount = bonusMode ? GOLD_TILE_COUNT : NORMAL_POINT_TILE_COUNT
   const [tiles, setTiles] = useState([])
   const [tileStates, setTileStates] = useState([])
   const [oniProtected, setOniProtected] = useState(false)
@@ -70,7 +87,7 @@ function CardGameScreen({ game, updateGame, goTo }) {
   const team = game.teams[game.activeTeamIndex]
 
   useEffect(() => {
-    const generated = generateTiles(game.teams, game.activeTeamIndex)
+    const generated = generateTiles(game.teams, game.activeTeamIndex, bonusMode)
     setTiles(generated)
     tilesRef.current = generated
     setTileStates(Array(9).fill('hidden'))
@@ -116,9 +133,9 @@ function CardGameScreen({ game, updateGame, goTo }) {
     const pointsOpened = tilesRef.current.filter(
       (t, i) => t.type === 'points' && tileStates[i] !== 'hidden'
     ).length
-    if (tile.type === 'oni' && pointsOpened === POINT_TILE_COUNT) return
+    if (tile.type === 'oni' && pointsOpened === pointTileCount) return
 
-    if (tile.type === 'oni' && flippedCount < 2) {
+    if (tile.type === 'oni' && flippedCount < SAFE_FLIPS) {
       const safeIndex = tilesRef.current.findIndex(
         (t, i) => t.type === 'points' && tileStates[i] === 'hidden' && i !== index
       )
@@ -150,7 +167,7 @@ function CardGameScreen({ game, updateGame, goTo }) {
   const revealPoints = (index, value) => {
     flippedCountRef.current += 1
     const newCount = flippedCountRef.current
-    const allClear = newCount === POINT_TILE_COUNT
+    const allClear = newCount === pointTileCount
     // pitch climbs with every points tile found
     sound.play('tilePop', { rate: 1 + (newCount - 1) * 0.05 })
     setTileStates(prev => {
@@ -179,7 +196,7 @@ function CardGameScreen({ game, updateGame, goTo }) {
 
   const revealOni = (index) => {
   setOniFlipped(true)
-  const oniValue = tilesRef.current[index].value // -10
+  const oniValue = tilesRef.current[index].value
   setTileStates(prev => {
     const next = [...prev]
     next[index] = 'oni'
@@ -193,10 +210,11 @@ function CardGameScreen({ game, updateGame, goTo }) {
     setTimeout(() => {
       setOniProtected(true)
       sound.play('correct')
-      const newTeams = game.teams.map((t, i) =>
-        i === game.activeTeamIndex ? { ...t, omamori: 0 } : t
-      )
-      updateGame({ teams: newTeams })
+      updateGame(prev => ({
+        teams: prev.teams.map((t, i) =>
+          i === prev.activeTeamIndex ? { ...t, omamori: 0 } : t
+        ),
+      }))
       setTimeout(() => {
         setKeepLabel('Keep!')
         setKeepColor('var(--success)')
@@ -225,20 +243,23 @@ function CardGameScreen({ game, updateGame, goTo }) {
     else endTurn(roundPointsRef.current)
   }
 
+  // The score is saved here, right away. The scoreboard animation (pendingScoreChange)
+  // is only cosmetic, so leaving the scoreboard early can never lose points.
   const endTurn = (points) => {
     const sign = points >= 0 ? '+' : ''
-    const teamIndex = game.activeTeamIndex
-    const oldScore = game.teams[teamIndex].score
-    const newScore = oldScore + points
-    const newHistory = [...game.turnHistory, {
-      name: game.teams[teamIndex].name,
-      result: `${sign}${points} points`
-    }]
-    const nextTeamIndex = (teamIndex + 1) % game.teamCount
-    updateGame({
-      activeTeamIndex: nextTeamIndex,
-      turnHistory: newHistory,
-      pendingScoreChange: { teamIndex, oldScore, newScore }
+    updateGame(prev => {
+      const teamIndex = prev.activeTeamIndex
+      const oldScore = prev.teams[teamIndex].score
+      const newScore = oldScore + points
+      return {
+        teams: prev.teams.map((t, i) => i === teamIndex ? { ...t, score: newScore } : t),
+        activeTeamIndex: (teamIndex + 1) % prev.teamCount,
+        turnHistory: [...prev.turnHistory, {
+          name: prev.teams[teamIndex].name,
+          result: `${sign}${points} points${bonusMode ? ' (Bonus)' : ''}`,
+        }],
+        pendingScoreChange: { teamIndex, oldScore, newScore },
+      }
     })
     goTo('scoreboard')
   }
@@ -246,7 +267,7 @@ function CardGameScreen({ game, updateGame, goTo }) {
   const sign = roundPoints >= 0 ? '+' : ''
 
   return (
-    <div className="cardgame-screen">
+    <div className={`cardgame-screen ${bonusMode ? 'bonus-on' : ''}`}>
       {confetti && (
         <div className="confetti-layer" aria-hidden="true">
           {confetti.map(p => (
@@ -269,6 +290,7 @@ function CardGameScreen({ game, updateGame, goTo }) {
       )}
       <div className="cardgame-topbar">
         <span className="cardgame-team-label">{team.name} – Choose some cards!</span>
+        {bonusMode && <span className="bonus-chip">Bonus</span>}
       </div>
 
       <div className="cardgame-body">
@@ -277,8 +299,8 @@ function CardGameScreen({ game, updateGame, goTo }) {
             const state = tileStates[i] || 'hidden'
             let cls = 'tile'
             if (state === 'flipping') cls += ' flipping'
-            if (state === 'points') cls += ' flipped revealed-points'
-            if (state === 'oni' && !oniProtected) cls += ' flipped revealed-oni'
+            if (state === 'points') cls += ` flipped revealed-points${tile.gold ? ' revealed-gold' : ''}`
+            if (state === 'oni' && !oniProtected) cls += ` flipped revealed-oni${tile.giant ? ' giant-oni' : ''}`
             if (state === 'oni' && oniProtected) cls += ' flipped oni-protected'
             if (state === 'dead') cls += ' flipped tile-dead'
 
@@ -290,18 +312,26 @@ function CardGameScreen({ game, updateGame, goTo }) {
                 {state === 'points' && (
                   <div className="tile-content">
                     <span className="tile-points-text">+{tile.value} point{tile.value > 1 ? 's' : ''}</span>
-                    <img className="tile-img" src={`${BASE}assets/card-points-${tile.value}.png`} alt={`${tile.value} points`} onError={e => e.target.style.display = 'none'} />
+                    {tile.gold ? (
+                      <img className="tile-img" src={`${BASE}assets/card-points-gold.png`} alt="golden Momotaro" onError={swapOnError(`${BASE}assets/card-points-5.png`)} />
+                    ) : (
+                      <img className="tile-img" src={`${BASE}assets/card-points-${tile.value}.png`} alt={`${tile.value} points`} onError={e => e.target.style.display = 'none'} />
+                    )}
                   </div>
                 )}
                 {state === 'oni' && !oniProtected && (
                   <div className="tile-content">
-                    <span className="tile-points-text" style={{ color: 'var(--oni)' }}>–10 points</span>
-                    <img className="tile-img" src={`${BASE}assets/card-oni.png`} alt="Oni" onError={e => e.target.style.display = 'none'} />
+                    <span className="tile-points-text" style={{ color: 'var(--oni)' }}>–{Math.abs(tile.value)} points</span>
+                    {tile.giant ? (
+                      <img className="tile-img" src={`${BASE}assets/card-oni-giant.png`} alt="Giant Oni" onError={swapOnError(`${BASE}assets/card-oni.png`)} />
+                    ) : (
+                      <img className="tile-img" src={`${BASE}assets/card-oni.png`} alt="Oni" onError={e => e.target.style.display = 'none'} />
+                    )}
                   </div>
                 )}
                 {state === 'oni' && oniProtected && (
                   <div className="tile-content">
-                    <span className="tile-points-text" style={{ textDecoration: 'line-through', color: 'var(--text-muted)' }}>–10 points</span>
+                    <span className="tile-points-text" style={{ textDecoration: 'line-through', color: 'var(--text-muted)' }}>–{Math.abs(tile.value)} points</span>
                     <img className="tile-img" src={`${BASE}assets/card-omamori.png`} alt="Protected" onError={e => e.target.style.display = 'none'} />
                   </div>
                 )}

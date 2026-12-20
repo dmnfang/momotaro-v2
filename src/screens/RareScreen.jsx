@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { sound } from '../lib/sound'
+import { OMAMORI_POINTS } from '../lib/rules'
 import './RareScreen.css'
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
@@ -58,50 +59,51 @@ function RareScreen({ game, updateGame, goTo }) {
     }, 150)
   }
 
-  const handleConfirmPoints = (value) => {
-    const teamIndex = game.activeTeamIndex
-    const oldScore = game.teams[teamIndex].score
-    const newScore = oldScore + value
-    const newHistory = [...game.turnHistory, {
-      name: game.teams[teamIndex].name,
-      result: `Rare (+${value} points)`
-    }]
-    const nextTeamIndex = (teamIndex + 1) % game.teamCount
-    updateGame({
-      activeTeamIndex: nextTeamIndex,
-      turnHistory: newHistory,
-      pendingScoreChange: { teamIndex, oldScore, newScore }
+  // Every confirm below saves the result to the game state right away.
+  // pendingScoreChange / pendingSwap only drive the scoreboard animation.
+  const awardPoints = (points, resultText, extra = () => ({})) => {
+    updateGame(prev => {
+      const teamIndex = prev.activeTeamIndex
+      const oldScore = prev.teams[teamIndex].score
+      const newScore = oldScore + points
+      return {
+        teams: prev.teams.map((t, i) =>
+          i === teamIndex ? { ...t, score: newScore, ...extra(t) } : t
+        ),
+        activeTeamIndex: (teamIndex + 1) % prev.teamCount,
+        turnHistory: [...prev.turnHistory, { name: prev.teams[teamIndex].name, result: resultText }],
+        pendingScoreChange: { teamIndex, oldScore, newScore },
+      }
     })
     goTo('scoreboard')
   }
 
+  const handleConfirmPoints = (value) => {
+    awardPoints(value, `Rare (+${value} points)`)
+  }
+
   const handleConfirmOmamori = () => {
-    const teamIndex = game.activeTeamIndex
-    const alreadyMax = game.teams[teamIndex].omamori >= 1
-    const newTeams = alreadyMax ? game.teams : game.teams.map((t, i) =>
-      i === teamIndex ? { ...t, omamori: 1 } : t
-    )
-    const newHistory = [...game.turnHistory, {
-      name: game.teams[teamIndex].name,
-      result: 'Rare (omamori)'
-    }]
-    const nextTeamIndex = (teamIndex + 1) % game.teamCount
-    updateGame({ teams: newTeams, activeTeamIndex: nextTeamIndex, turnHistory: newHistory })
-    goTo('scoreboard')
+    awardPoints(OMAMORI_POINTS, `Rare (omamori, +${OMAMORI_POINTS} points)`, () => ({ omamori: 1 }))
   }
 
   const handleConfirmSwap = () => {
     if (swapTarget === null) return
-    const teamIndex = game.activeTeamIndex
-    const newHistory = [...game.turnHistory, {
-      name: game.teams[teamIndex].name,
-      result: 'Rare (swap)'
-    }]
-    const nextTeamIndex = (teamIndex + 1) % game.teamCount
-    updateGame({
-      activeTeamIndex: nextTeamIndex,
-      turnHistory: newHistory,
-      pendingSwap: { from: teamIndex, to: swapTarget }
+    updateGame(prev => {
+      const from = prev.activeTeamIndex
+      const to = swapTarget
+      const fromScore = prev.teams[from].score
+      const toScore = prev.teams[to].score
+      const teams = prev.teams.map((t, i) => {
+        if (i === from) return { ...t, score: toScore }
+        if (i === to) return { ...t, score: fromScore }
+        return t
+      })
+      return {
+        teams,
+        activeTeamIndex: (from + 1) % prev.teamCount,
+        turnHistory: [...prev.turnHistory, { name: prev.teams[from].name, result: 'Rare (swap)' }],
+        pendingSwap: { from, to, fromScore, toScore },
+      }
     })
     goTo('scoreboard')
   }
@@ -135,7 +137,7 @@ function RareScreen({ game, updateGame, goTo }) {
                 )}
                 {state === 'omamori' && (
                   <div className="tile-content">
-                    <span className="tile-points-text">Omamori!</span>
+                    <span className="tile-points-text">+{OMAMORI_POINTS} points</span>
                     <img className="tile-img" src={`${BASE}assets/card-omamori.png`} alt="omamori" onError={e => e.target.style.display = 'none'} />
                   </div>
                 )}
@@ -172,12 +174,12 @@ function RareScreen({ game, updateGame, goTo }) {
           {panel === 'omamori' && (
             <>
               <div className="rare-panel-title">
-                {team.omamori >= 1 ? 'Already have an omamori!' : 'You got an omamori!'}
+                You got an omamori + {OMAMORI_POINTS} points!
               </div>
               <div className="rare-panel-body">
                 <img className="rare-panel-img" src={`${BASE}assets/card-omamori.png`} alt="omamori" onError={e => e.target.style.display = 'none'} />
                 <div className="rare-panel-omamori-count">
-                  {team.omamori >= 1 ? 'You already have one!' : 'You now have an omamori!'}
+                  +{OMAMORI_POINTS} points and you now have an omamori!
                 </div>
               </div>
               <button className="launch-btn launch-btn-confirm" onClick={handleConfirmOmamori}>

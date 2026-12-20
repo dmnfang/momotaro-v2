@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { fetchQuestions } from '../lib/api'
-import { CaretLeft, Clock, ArrowsOut, ArrowsIn } from '@phosphor-icons/react'
+import { CaretLeft, Clock, ArrowsOut, ArrowsIn, Star } from '@phosphor-icons/react'
 import SoundToggle from '../components/SoundToggle'
 import { sound } from '../lib/sound'
 import './ScoreboardScreen.css'
@@ -42,11 +42,31 @@ function ScoreboardScreen({ game, updateGame, goTo }) {
     }, 50)
   }, [game.teams, game.activeTeamIndex])
 
-  useEffect(() => {
+  // Scores are already saved in game.teams by the time this screen shows. The two
+  // effects below only animate the numbers, so leaving this screen early can never
+  // lose points. Timers are tracked so they can be cleared when the screen closes.
+  const animRef = useRef(null)
+  const timersRef = useRef([])
+  const later = (fn, ms) => {
+    const id = setTimeout(fn, ms)
+    timersRef.current.push(id)
+    return id
+  }
+
+  useEffect(() => () => {
+    clearInterval(animRef.current)
+    timersRef.current.forEach(clearTimeout)
+    timersRef.current = []
+  }, [])
+
+  useLayoutEffect(() => {
     if (!game.pendingScoreChange) return
     const { teamIndex, oldScore, newScore } = game.pendingScoreChange
     const el = scoreRefs.current[teamIndex]
     if (!el) return
+
+    // Nothing is left to save, so mark the animation as taken right away.
+    updateGame({ pendingScoreChange: null })
 
     const delta = newScore - oldScore
     const isPositive = delta >= 0
@@ -55,43 +75,44 @@ function ScoreboardScreen({ game, updateGame, goTo }) {
     const stepMs = duration / steps
     const stepVal = delta / steps
 
+    // Show the old number before the first paint, then count up/down to the new one.
+    el.textContent = oldScore
+    fitScore(el)
     el.style.transition = 'color 0.2s ease'
     el.style.color = isPositive ? 'var(--success)' : 'var(--oni)'
 
     let current = oldScore
     let step = 0
 
-    const tick = setInterval(() => {
+    clearInterval(animRef.current)
+    animRef.current = setInterval(() => {
       step++
       current += stepVal
       sound.tick({ freq: isPositive ? 800 + step * 40 : 1600 - step * 40, volume: 0.6 })
       el.textContent = Math.round(current)
       if (step >= steps) {
-        clearInterval(tick)
+        clearInterval(animRef.current)
         sound.play(isPositive ? 'correct' : 'wrong')
         el.textContent = newScore
         fitScore(el)
-        const newTeams = game.teams.map((t, i) =>
-          i === teamIndex ? { ...t, score: newScore } : t
-        )
-        setTimeout(() => {
+        later(() => {
           el.style.transition = 'color 0.5s ease'
           el.style.color = ''
-          setTimeout(() => { el.style.transition = '' }, 550)
+          later(() => { el.style.transition = '' }, 550)
         }, 200)
-        updateGame({ teams: newTeams, pendingScoreChange: null })
       }
     }, stepMs)
-
-    return () => clearInterval(tick)
   }, [game.pendingScoreChange])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!game.pendingSwap) return
-    const { from, to } = game.pendingSwap
+    const { from, to, fromScore, toScore } = game.pendingSwap
     const fromEl = scoreRefs.current[from]
     const toEl = scoreRefs.current[to]
     if (!fromEl || !toEl) return
+
+    // The swap is already saved in game.teams; this is only the show.
+    updateGame({ pendingSwap: null })
 
     const els = [fromEl, toEl]
     const PULSE_COUNT = 3
@@ -109,6 +130,9 @@ function ScoreboardScreen({ game, updateGame, goTo }) {
       document.head.appendChild(style)
     }
 
+    // Show the scores as they were before the swap
+    fromEl.textContent = fromScore
+    toEl.textContent = toScore
     els.forEach(el => {
       el.style.transition = `color ${PULSE_MS}ms ease`
       fitScore(el)
@@ -119,28 +143,22 @@ function ScoreboardScreen({ game, updateGame, goTo }) {
     const doPulse = () => {
       if (pulse >= PULSE_COUNT) {
         sound.play('cardFlip')
-        const newTeams = [...game.teams]
-        const tmp = newTeams[from].score
-        newTeams[from] = { ...newTeams[from], score: newTeams[to].score }
-        newTeams[to] = { ...newTeams[to], score: tmp }
-
         els.forEach(el => {
           el.style.animation = 'swapPulse 0.35s cubic-bezier(0.34,1.56,0.64,1)'
         })
 
-        fromEl.textContent = newTeams[from].score
-        toEl.textContent = newTeams[to].score
+        fromEl.textContent = toScore
+        toEl.textContent = fromScore
         els.forEach(el => fitScore(el))
 
-        setTimeout(() => {
+        later(() => {
           els.forEach(el => {
             el.style.transition = 'color 0.6s ease'
             el.style.color = ''
             el.style.animation = ''
           })
-          setTimeout(() => {
+          later(() => {
             els.forEach(el => { el.style.transition = '' })
-            updateGame({ teams: newTeams, pendingSwap: null })
           }, 650)
         }, 400)
         return
@@ -152,7 +170,7 @@ function ScoreboardScreen({ game, updateGame, goTo }) {
         el.style.color = toRed ? 'var(--oni)' : 'var(--score)'
       })
       pulse++
-      setTimeout(doPulse, PULSE_MS)
+      later(doPulse, PULSE_MS)
     }
 
     doPulse()
@@ -197,12 +215,21 @@ function ScoreboardScreen({ game, updateGame, goTo }) {
   })
 
   return (
-    <div className="scoreboard-screen">
+    <div className={`scoreboard-screen ${game.bonus ? 'bonus-on' : ''}`}>
       <div className="scoreboard-topbar">
         <button className="nav-btn" data-sound="close" onClick={() => goTo('setup')}>
           <CaretLeft size={24} weight="fill" />
         </button>
         <div className="topbar-actions">
+          <button
+            className={`bonus-btn ${game.bonus ? 'on' : ''}`}
+            data-sound="modalOpen"
+            aria-pressed={!!game.bonus}
+            onClick={() => updateGame(prev => ({ bonus: !prev.bonus }))}
+          >
+            <Star size={22} weight="fill" />
+            Bonus
+          </button>
           <button className="nav-btn" data-sound="modalOpen" onClick={() => setShowHistory(true)}>
             <Clock size={24} weight="fill" />
           </button>

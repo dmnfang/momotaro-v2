@@ -1,4 +1,7 @@
 .question-screen {
+  /* Question / skit text size: raise or lower these two to taste */
+  --question-text-size: clamp(32px, 5.4vw, 70px);
+  --question-letter-size: clamp(32px, 5.4vw, 70px);
   width: 100%; height: 100%;
   display: flex; flex-direction: column;
   background: var(--surface-base);
@@ -42,7 +45,7 @@
 
 .qa-letter {
   font-family: var(--font-display);
-  font-size: clamp(24px, 4vw, 48px);
+  font-size: var(--question-letter-size);
   font-weight: 700;
   flex-shrink: 0; line-height: 1.2;
   width: 64px; text-align: center;
@@ -53,7 +56,7 @@
 
 .qa-text {
   font-family: var(--font-ui);
-  font-size: clamp(24px, 4vw, 48px);
+  font-size: var(--question-text-size);
   font-weight: 800;
   color: var(--text-primary);
   line-height: 1.2;
@@ -85,17 +88,19 @@
 
 .skit-speaker {
   font-family: var(--font-display);
-  font-size: clamp(24px, 4vw, 48px);
+  font-size: var(--question-letter-size);
   font-weight: 700; flex-shrink: 0;
   width: 64px; text-align: center; line-height: 1.2;
 }
 
-.skit-speaker-a { color: var(--omamori); }
-.skit-speaker-b { color: var(--sun-700); }
+.skit-speaker-0 { color: var(--omamori); }
+.skit-speaker-1 { color: var(--sun-700); }
+.skit-speaker-2 { color: var(--sky-500); }
+.skit-speaker-3 { color: var(--leaf-500); }
 
 .skit-text {
   font-family: var(--font-ui);
-  font-size: clamp(24px, 4vw, 48px);
+  font-size: var(--question-text-size);
   font-weight: 800; color: var(--text-primary); line-height: 1.2;
   overflow-wrap: break-word;
 }

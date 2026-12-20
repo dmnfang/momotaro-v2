@@ -101,3 +101,46 @@
   gap: 8px; font-size: 16px; line-height: 24px;
   color: var(--text-secondary); flex: 1;
 }
+
+/* ---------- Bonus toggle ---------- */
+.bonus-btn {
+  height: 40px;
+  padding: 0 16px 0 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+  display: flex; align-items: center; gap: 6px;
+  font-family: var(--font-display);
+  font-size: 18px; font-weight: 600;
+  flex-shrink: 0;
+  transition: color 0.2s;
+}
+.bonus-btn:active { opacity: 0.7; transform: scale(0.96); }
+/* On: gold with a light band sweeping across, like a skeleton loader */
+.bonus-btn.on {
+  color: var(--sun-900);
+  background-color: var(--sun-500);
+  background-image: linear-gradient(
+    100deg,
+    var(--sun-500) 35%,
+    var(--sun-100) 50%,
+    var(--sun-500) 65%
+  );
+  background-size: 250% 100%;
+  background-repeat: no-repeat;
+  animation: bonusSheen 2s linear infinite;
+}
+@keyframes bonusSheen {
+  from { background-position: 150% 0; }
+  to   { background-position: -50% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bonus-btn.on { animation: none; background-image: none; }
+}
+
+.scoreboard-screen.bonus-on .team-column {
+  border-color: var(--sun-500);
+}
+.scoreboard-screen.bonus-on .team-column.active {
+  border-color: var(--sun-700);
+}

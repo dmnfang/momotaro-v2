@@ -9,6 +9,22 @@ function formatText(text) {
   ))
 }
 
+// Skit lines: the new open-ended `lines` list, or the old fixed ABAB columns
+function getSkitLines(q) {
+  if (Array.isArray(q.lines) && q.lines.length > 0) {
+    return q.lines.filter(l => l && String(l.text ?? '').trim() !== '')
+  }
+  return [
+    { speaker: 'A', text: q.question },
+    { speaker: 'B', text: q.scaffold },
+    { speaker: 'A', text: q.question2 },
+    { speaker: 'B', text: q.scaffold2 },
+  ].filter(l => l.text && l.text.trim() !== '')
+}
+
+// Lines that still have a blank for the students to fill in look a little lighter
+const hasBlank = (text) => /\.\.\.|…|_{2,}/.test(text || '')
+
 function QuestionScreen({ game, updateGame, goTo }) {
   const [scaffoldRevealed, setScaffoldRevealed] = useState(false)
   const q = game.currentQuestion
@@ -63,6 +79,7 @@ function QuestionScreen({ game, updateGame, goTo }) {
 
   const hasAnswer = !!q.answer
   const isSkit = q.type === 'S'
+  const skitLines = isSkit ? getSkitLines(q) : []
 
   // Grid layout for helper images
   const getGridCols = (count) => {
@@ -110,26 +127,20 @@ function QuestionScreen({ game, updateGame, goTo }) {
           {isSkit && (
             <div className="question-skit-wrap">
               <div className="question-skit">
-                <div className="skit-line">
-                  <span className="skit-speaker skit-speaker-a">A</span>
-                  <span className="skit-text">{formatText(q.question)}</span>
-                </div>
-                <div className="skit-line skit-has-blanks">
-                  <span className="skit-speaker skit-speaker-b">B</span>
-                  <span className="skit-text">{formatText(q.scaffold)}</span>
-                </div>
-                {q.question2 && (
-                  <div className="skit-line">
-                    <span className="skit-speaker skit-speaker-a">A</span>
-                    <span className="skit-text">{formatText(q.question2)}</span>
-                  </div>
-                )}
-                {q.scaffold2 && (
-                  <div className="skit-line skit-has-blanks">
-                    <span className="skit-speaker skit-speaker-b">B</span>
-                    <span className="skit-text">{formatText(q.scaffold2)}</span>
-                  </div>
-                )}
+                {(() => {
+                  const order = []
+                  return skitLines.map((line, i) => {
+                    const speaker = String(line.speaker ?? '').trim().toUpperCase() || '?'
+                    if (!order.includes(speaker)) order.push(speaker)
+                    const color = order.indexOf(speaker) % 4
+                    return (
+                      <div key={i} className={`skit-line ${hasBlank(line.text) ? 'skit-has-blanks' : ''}`}>
+                        <span className={`skit-speaker skit-speaker-${color}`}>{speaker}</span>
+                        <span className="skit-text">{formatText(line.text)}</span>
+                      </div>
+                    )
+                  })
+                })()}
               </div>
             </div>
           )}

@@ -22,6 +22,7 @@ function App() {
     turnHistory: [],
     pendingSwap: null,
     pendingScoreChange: null,
+    bonus: false,
   })
 
   // Audio unlock + automatic button sounds (see lib/sound.js)
@@ -35,7 +36,12 @@ function App() {
   }, [screen])
 
   const goTo = (screenId) => setScreen(screenId)
-  const updateGame = (updates) => setGame(prev => ({ ...prev, ...updates }))
+  // Accepts an object of updates, or a function (prev) => updates. The function form
+  // always sees the latest state, so late callbacks can't overwrite newer changes.
+  const updateGame = (updates) => setGame(prev => ({
+    ...prev,
+    ...(typeof updates === 'function' ? updates(prev) : updates),
+  }))
 
   const screenProps = { game, updateGame, goTo }
 

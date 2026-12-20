@@ -34,14 +34,17 @@
   transition: transform 0.15s;
   background: var(--tile-face-down);
   border: 2px solid var(--tile-face-down-border);
+  container-type: size;   /* lets the letter size itself from the card height */
 }
 .tile:active { transform: scale(0.96); }
 .tile.flipped { cursor: default; }
 .tile.flipped:active { transform: none; }
 
 .tile-letter {
-  font-family: var(--font-display);
-  font-size: clamp(48px, 8vw, 80px);
+  font-family: var(--font-card);
+  font-size: clamp(48px, 8vw, 80px);          /* fallback for older browsers */
+  /* Almost fills the card height. 100cqh = full card height; lower it (e.g. 90cqh) for a smaller letter. */
+  font-size: min(100cqh, 85cqw);
   font-weight: 700;
   color: rgba(255,255,255,0.85);
   line-height: 1;
@@ -196,4 +199,38 @@
 
 @media (prefers-reduced-motion: reduce) {
   .confetti-layer { display: none; }
+}
+
+/* ---------- Bonus mode ---------- */
+.bonus-chip {
+  margin-left: 12px;
+  padding: 2px 14px;
+  border-radius: 999px;
+  background: var(--sun-500);
+  color: var(--sun-900);
+  font-family: var(--font-display);
+  font-size: 20px; font-weight: 700;
+  vertical-align: middle;
+}
+
+.tile.revealed-gold {
+  background: var(--sun-50);
+  border: 3px solid var(--sun-500);
+  box-shadow: 0 0 0 3px var(--sun-100), 0 0 24px rgba(228,182,46,0.55);
+}
+.tile.revealed-gold .tile-points-text { color: var(--sun-700); }
+
+.tile.giant-oni {
+  box-shadow: 0 0 0 3px var(--oni-subtle), 0 0 24px rgba(0,0,0,0.25);
+  animation: oniShake 0.7s ease;
+}
+.tile.giant-oni .tile-img { width: 70%; max-height: 65%; }
+
+/* Bonus board: gold card backs, same gold as the Bonus button */
+.cardgame-screen.bonus-on {
+  --tile-face-down: var(--sun-500);
+  --tile-face-down-border: var(--sun-700);
+}
+.cardgame-screen.bonus-on .tile-letter {
+  color: var(--sun-900);
 }
