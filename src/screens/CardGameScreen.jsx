@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { sound } from '../lib/sound'
 import {
   ONI_VALUE, GIANT_ONI_VALUE, GOLD_VALUE, GOLD_TILE_COUNT, GIANT_ONI_COUNT,
-  SAFE_FLIPS, teamNeedsHelp,
+  SAFE_FLIPS, SAFE_FLIPS_HELP, teamNeedsHelp,
 } from '../lib/rules'
 import './CardGameScreen.css'
 
@@ -66,11 +66,14 @@ function generateTiles(teams, activeTeamIndex, bonus) {
 function CardGameScreen({ game, updateGame, goTo }) {
   const [bonusMode] = useState(!!game.bonus)
   const pointTileCount = bonusMode ? GOLD_TILE_COUNT : NORMAL_POINT_TILE_COUNT
+  // Trailing teams (normal board only) get a longer run of flips that can't be an Oni
+  const [safeFlips] = useState(() =>
+    !game.bonus && teamNeedsHelp(game.teams, game.activeTeamIndex) ? SAFE_FLIPS_HELP : SAFE_FLIPS
+  )
   const [tiles, setTiles] = useState([])
   const [tileStates, setTileStates] = useState([])
   const [oniProtected, setOniProtected] = useState(false)
   const [roundPoints, setRoundPoints] = useState(0)
-  const [flippedCount, setFlippedCount] = useState(0)
   const [oniFlipped, setOniFlipped] = useState(false)
   const [keepDisabled, setKeepDisabled] = useState(true)
   const [keepLabel, setKeepLabel] = useState('Keep!')
@@ -93,7 +96,6 @@ function CardGameScreen({ game, updateGame, goTo }) {
     setTileStates(Array(9).fill('hidden'))
     setRoundPoints(0)
     roundPointsRef.current = 0
-    setFlippedCount(0)
     flippedCountRef.current = 0
     setOniFlipped(false)
     setOniProtected(false)
@@ -135,10 +137,16 @@ function CardGameScreen({ game, updateGame, goTo }) {
     ).length
     if (tile.type === 'oni' && pointsOpened === pointTileCount) return
 
-    if (tile.type === 'oni' && flippedCount < SAFE_FLIPS) {
-      const safeIndex = tilesRef.current.findIndex(
-        (t, i) => t.type === 'points' && tileStates[i] === 'hidden' && i !== index
-      )
+    // Count cards already turned (including ones mid-flip)
+    const flipsSoFar = tileStates.filter(s => s !== 'hidden').length
+    if (tile.type === 'oni' && flipsSoFar < safeFlips) {
+      // Swap the Oni with a RANDOM face-down points card (not always the first one)
+      const candidates = tilesRef.current
+        .map((t, i) => (t.type === 'points' && tileStates[i] === 'hidden' && i !== index ? i : -1))
+        .filter(i => i !== -1)
+      const safeIndex = candidates.length > 0
+        ? candidates[Math.floor(Math.random() * candidates.length)]
+        : -1
       if (safeIndex !== -1) {
         const newTiles = [...tilesRef.current]
         ;[newTiles[index], newTiles[safeIndex]] = [newTiles[safeIndex], newTiles[index]]
@@ -181,7 +189,6 @@ function CardGameScreen({ game, updateGame, goTo }) {
       }
       return next
     })
-    setFlippedCount(newCount)
     if (newCount === 1) setKeepDisabled(false)
     if (allClear) {
       setConfetti(makeConfetti())

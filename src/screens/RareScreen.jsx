@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { sound } from '../lib/sound'
-import { OMAMORI_POINTS } from '../lib/rules'
+import { OMAMORI_POINTS, RARE_POINTS, BONUS_RARE_POINTS, BONUS_OMAMORI_POINTS } from '../lib/rules'
 import './RareScreen.css'
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
@@ -15,19 +15,33 @@ function shuffle(arr) {
   return a
 }
 
-function generateTiles(teams, activeTeamIndex) {
+function generateTiles(teams, activeTeamIndex, bonus) {
   const allZero = teams.every(t => t.score === 0)
-  const tiles = [
-    allZero ? { type: 'points', value: 15 } : { type: 'swap' },
-    { type: 'omamori' },
-    { type: 'omamori' },
-    { type: 'points', value: 15 },
-  ]
+  const rarePoints = bonus ? BONUS_RARE_POINTS : RARE_POINTS
+  // Bonus board: 2 points cards, 1 omamori (also +21), 1 swap.
+  // Normal board: 2 omamori, 1 points card, 1 swap.
+  // If every team is at 0 there is nothing to swap, so the swap becomes a points card.
+  const swapOrPoints = allZero ? { type: 'points', value: rarePoints } : { type: 'swap' }
+  const tiles = bonus
+    ? [
+        { type: 'points', value: rarePoints },
+        { type: 'points', value: rarePoints },
+        { type: 'omamori' },
+        swapOrPoints,
+      ]
+    : [
+        swapOrPoints,
+        { type: 'omamori' },
+        { type: 'omamori' },
+        { type: 'points', value: rarePoints },
+      ]
   return shuffle(tiles)
 }
 
 function RareScreen({ game, updateGame, goTo }) {
-  const [tiles] = useState(() => generateTiles(game.teams, game.activeTeamIndex))
+  const [bonusMode] = useState(!!game.bonus)
+  const omamoriPoints = bonusMode ? BONUS_OMAMORI_POINTS : OMAMORI_POINTS
+  const [tiles] = useState(() => generateTiles(game.teams, game.activeTeamIndex, !!game.bonus))
   const [letters] = useState(() => shuffle([...ALPHABET]).slice(0, 4))
   const [tileStates, setTileStates] = useState(Array(4).fill('hidden'))
   const [flippedIndex, setFlippedIndex] = useState(null)
@@ -79,11 +93,11 @@ function RareScreen({ game, updateGame, goTo }) {
   }
 
   const handleConfirmPoints = (value) => {
-    awardPoints(value, `Rare (+${value} points)`)
+    awardPoints(value, `Rare (+${value} points)${bonusMode ? ' (Bonus)' : ''}`)
   }
 
   const handleConfirmOmamori = () => {
-    awardPoints(OMAMORI_POINTS, `Rare (omamori, +${OMAMORI_POINTS} points)`, () => ({ omamori: 1 }))
+    awardPoints(omamoriPoints, `Rare (omamori, +${omamoriPoints} points)${bonusMode ? ' (Bonus)' : ''}`, () => ({ omamori: 1 }))
   }
 
   const handleConfirmSwap = () => {
@@ -101,7 +115,7 @@ function RareScreen({ game, updateGame, goTo }) {
       return {
         teams,
         activeTeamIndex: (from + 1) % prev.teamCount,
-        turnHistory: [...prev.turnHistory, { name: prev.teams[from].name, result: 'Rare (swap)' }],
+        turnHistory: [...prev.turnHistory, { name: prev.teams[from].name, result: `Rare (swap)${bonusMode ? ' (Bonus)' : ''}` }],
         pendingSwap: { from, to, fromScore, toScore },
       }
     })
@@ -111,9 +125,10 @@ function RareScreen({ game, updateGame, goTo }) {
   const tile = flippedIndex !== null ? tiles[flippedIndex] : null
 
   return (
-    <div className="rare-screen">
+    <div className={`rare-screen ${bonusMode ? 'bonus-on' : ''}`}>
       <div className="rare-topbar">
         <span className="rare-team-label">{team.name} – Choose 1 rare card!</span>
+        {bonusMode && <span className="bonus-chip">Bonus</span>}
       </div>
 
       <div className="rare-body">
@@ -137,7 +152,7 @@ function RareScreen({ game, updateGame, goTo }) {
                 )}
                 {state === 'omamori' && (
                   <div className="tile-content">
-                    <span className="tile-points-text">+{OMAMORI_POINTS} points</span>
+                    <span className="tile-points-text">+{omamoriPoints} points</span>
                     <img className="tile-img" src={`${BASE}assets/card-omamori.png`} alt="omamori" onError={e => e.target.style.display = 'none'} />
                   </div>
                 )}
@@ -174,12 +189,12 @@ function RareScreen({ game, updateGame, goTo }) {
           {panel === 'omamori' && (
             <>
               <div className="rare-panel-title">
-                You got an omamori + {OMAMORI_POINTS} points!
+                You got an omamori + {omamoriPoints} points!
               </div>
               <div className="rare-panel-body">
                 <img className="rare-panel-img" src={`${BASE}assets/card-omamori.png`} alt="omamori" onError={e => e.target.style.display = 'none'} />
                 <div className="rare-panel-omamori-count">
-                  +{OMAMORI_POINTS} points and you now have an omamori!
+                  +{omamoriPoints} points and you now have an omamori!
                 </div>
               </div>
               <button className="launch-btn launch-btn-confirm" onClick={handleConfirmOmamori}>
